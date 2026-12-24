@@ -6,7 +6,7 @@
   "version": "1.1.0",
   "homepage": "https://github.com/skhahehe/zen-preload-next-tab",
   "js": true,
-  "scripts": [
-    "preload-next-tab.uc.js"
-  ]
+  "scripts": {
+    "preload-next-tab.uc.mjs": {}
+  }
 }
