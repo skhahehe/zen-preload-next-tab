@@ -1,0 +1,11 @@
+{
+  "id": "zen-preload-next-tab",
+  "name": "Preload Next Tab",
+  "description": "Automatically loads the tab directly below the active tab out of the pending state for sequential Cmd+W closing.",
+  "author": "Skha hehe",
+  "version": "1.0.0",
+  "homepage": "https://github.com/skhahehe/zen-preload-next-tab",
+  "scripts": [
+    "preload-next-tab.uc.js"
+  ]
+}
