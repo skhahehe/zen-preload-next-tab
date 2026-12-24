@@ -1,67 +1,112 @@
-// ==UserScript==
-// @name         Zen Preload Next Tab
-// @description  Automatically loads the tab directly below the active tab out of the pending state.
-// @version      1.1.0
-// @include      main
-// ==/UserScript==
+// Zen Preload Next Tab — entry point.
+// Loaded by Sine/Cosine as an ES module (.uc.mjs).
 
-(function () {
-  if (window.__zenPreloadNextTabLoaded) return;
-  window.__zenPreloadNextTabLoaded = true;
+const LOG = "[Zen Preload Next Tab]";
+const url = window.location.href;
+const isBrowserContext = url === "chrome://browser/content/browser.xhtml";
 
-  function forceLoadTab(tab) {
-    if (!tab) return;
-    const isPending =
-      tab.hasAttribute("pending") ||
-      tab.getAttribute("pending") === "true" ||
-      !tab.linkedBrowser?.currentURI ||
-      tab.linkedBrowser.currentURI.spec === "about:blank";
+const forceLoadTab = (tab) => {
+  if (!tab || tab.closing) return;
 
-    if (!isPending) return;
+  const isPending =
+    tab.hasAttribute("pending") ||
+    tab.getAttribute("pending") === "true" ||
+    !tab.linkedBrowser?.currentURI ||
+    tab.linkedBrowser.currentURI.spec === "about:blank";
 
-    console.log("[Zen Preload Next Tab] Loading:", tab.label);
-    try {
-      // Primary: Firefox/Zen native lazy-tab restorer
-      if (typeof SessionStore !== "undefined" && SessionStore.restoreTabContent) {
-        SessionStore.restoreTabContent(tab);
-      } else {
-        gBrowser.reloadTab(tab);
-      }
-    } catch (e) {
+  if (!isPending) return;
+
+  console.log(`${LOG} Loading next tab:`, tab.label);
+  try {
+    if (typeof SessionStore !== "undefined" && SessionStore.restoreTabContent) {
+      SessionStore.restoreTabContent(tab);
+    } else {
       gBrowser.reloadTab(tab);
     }
+  } catch (e) {
+    console.warn(`${LOG} restoreTabContent failed, falling back to reloadTab:`, e);
+    gBrowser.reloadTab(tab);
   }
+};
 
-  function preloadNextTab() {
-    setTimeout(() => {
-      try {
-        const tabs = Array.from(gBrowser.tabs).filter((t) => !t.closing && !t.hidden);
-        const currentIndex = tabs.indexOf(gBrowser.selectedTab);
-        if (currentIndex === -1 || currentIndex + 1 >= tabs.length) return;
+const preloadNextTab = () => {
+  setTimeout(() => {
+    try {
+      const tabs = Array.from(gBrowser.tabs).filter((t) => !t.closing && !t.hidden);
+      const currentIndex = tabs.indexOf(gBrowser.selectedTab);
+      if (currentIndex === -1 || currentIndex + 1 >= tabs.length) return;
 
-        const nextTab = tabs[currentIndex + 1];
-        console.log(
-          "[Zen Preload Next Tab] Current:",
-          gBrowser.selectedTab?.label,
-          "-> Next:",
-          nextTab?.label,
-          "pending:",
-          nextTab?.hasAttribute("pending")
-        );
+      const nextTab = tabs[currentIndex + 1];
+      console.log(
+        `${LOG} Current: "${gBrowser.selectedTab?.label}" -> Next: "${nextTab?.label}" (pending: ${nextTab?.hasAttribute("pending")})`
+      );
 
-        forceLoadTab(nextTab);
-      } catch (e) {
-        console.error("[Zen Preload Next Tab] Error:", e);
-      }
-    }, 150);
-  }
+      forceLoadTab(nextTab);
+    } catch (e) {
+      console.error(`${LOG} preload error:`, e);
+    }
+  }, 150);
+};
 
-  gBrowser.tabContainer.addEventListener("TabSelect", preloadNextTab);
-  gBrowser.tabContainer.addEventListener("TabClose", preloadNextTab);
+let initInterval = null;
 
-  if (document.readyState === "complete") {
+const tryInitializeBrowser = () => {
+  const gBrowserReady = typeof gBrowser !== "undefined" && !!gBrowser?.tabContainer;
+  const gZenWorkspacesReady = typeof window.gZenWorkspaces !== "undefined";
+
+  if (gBrowserReady && gZenWorkspacesReady) {
+    if (window.__zenPreloadNextTabLoaded) return true;
+    window.__zenPreloadNextTabLoaded = true;
+
+    gBrowser.tabContainer.addEventListener("TabSelect", preloadNextTab);
+    gBrowser.tabContainer.addEventListener("TabClose", preloadNextTab);
+
     preloadNextTab();
-  } else {
-    window.addEventListener("load", preloadNextTab, { once: true });
+    console.log(`${LOG} initialized (browser)`);
+    return true;
   }
-})();
+  return false;
+};
+
+const cleanup = () => {
+  if (initInterval) {
+    clearInterval(initInterval);
+    initInterval = null;
+  }
+  try {
+    if (typeof gBrowser !== "undefined" && gBrowser?.tabContainer) {
+      gBrowser.tabContainer.removeEventListener("TabSelect", preloadNextTab);
+      gBrowser.tabContainer.removeEventListener("TabClose", preloadNextTab);
+    }
+  } catch (e) {
+    console.error(`${LOG} cleanup error:`, e);
+  }
+};
+
+const entryPoint = () => {
+  if (!isBrowserContext) return;
+
+  if (tryInitializeBrowser()) return;
+
+  let checkCount = 0;
+  initInterval = setInterval(() => {
+    checkCount++;
+    if (tryInitializeBrowser()) {
+      clearInterval(initInterval);
+      initInterval = null;
+    } else if (checkCount > 50) {
+      clearInterval(initInterval);
+      initInterval = null;
+      console.warn(`${LOG} init timed out`);
+    }
+  }, 100);
+};
+
+if (document.readyState === "complete") {
+  entryPoint();
+} else {
+  window.addEventListener("load", entryPoint, { once: true });
+}
+
+window.addEventListener("unload", cleanup, { once: true });
+window.addEventListener("beforeunload", cleanup, { once: true });

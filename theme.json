@@ -3,7 +3,7 @@
   "name": "Preload Next Tab",
   "description": "Automatically loads the tab directly below the active tab out of the pending state for sequential Cmd+W closing.",
   "author": "Muhammad Sarmad",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "homepage": "https://github.com/skhahehe/zen-preload-next-tab",
   "js": true,
   "scripts": {
