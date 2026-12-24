@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Zen Preload Next Tab
-// @description  Automatically loads the tab directly below the active tab out of the pending state so Cmd+W steps down sequentially.
-// @version      1.0.0
+// @description  Automatically loads the tab directly below the active tab out of the pending state.
+// @version      1.1.0
 // @include      main
 // ==/UserScript==
 
@@ -9,45 +9,56 @@
   if (window.__zenPreloadNextTabLoaded) return;
   window.__zenPreloadNextTabLoaded = true;
 
-  function findNextTabInOrder(currentTab) {
-    if (!currentTab) return null;
+  function forceLoadTab(tab) {
+    if (!tab) return;
+    const isPending =
+      tab.hasAttribute("pending") ||
+      tab.getAttribute("pending") === "true" ||
+      !tab.linkedBrowser?.currentURI ||
+      tab.linkedBrowser.currentURI.spec === "about:blank";
 
-    // Look for the immediate next tab sibling in the tab list
-    let next = currentTab.nextElementSibling;
-    while (next) {
-      // Skip non-tab elements (like separators, folder labels, or collapsed group headers)
-      if (next.tagName === "tab") {
-        return next;
+    if (!isPending) return;
+
+    console.log("[Zen Preload Next Tab] Loading:", tab.label);
+    try {
+      // Primary: Firefox/Zen native lazy-tab restorer
+      if (typeof SessionStore !== "undefined" && SessionStore.restoreTabContent) {
+        SessionStore.restoreTabContent(tab);
+      } else {
+        gBrowser.reloadTab(tab);
       }
-      next = next.nextElementSibling;
+    } catch (e) {
+      gBrowser.reloadTab(tab);
     }
-    return null;
   }
 
   function preloadNextTab() {
-    // Small timeout ensures Zen finishes its internal tab-selection/closing transition first
     setTimeout(() => {
       try {
-        const currentTab = gBrowser.selectedTab;
-        if (!currentTab) return;
+        const tabs = Array.from(gBrowser.tabs).filter((t) => !t.closing && !t.hidden);
+        const currentIndex = tabs.indexOf(gBrowser.selectedTab);
+        if (currentIndex === -1 || currentIndex + 1 >= tabs.length) return;
 
-        const nextTab = findNextTabInOrder(currentTab);
-        if (nextTab && nextTab.hasAttribute("pending")) {
-          // Force the tab out of pending/unloaded state without stealing focus
-          gBrowser.reloadTab(nextTab);
-        }
+        const nextTab = tabs[currentIndex + 1];
+        console.log(
+          "[Zen Preload Next Tab] Current:",
+          gBrowser.selectedTab?.label,
+          "-> Next:",
+          nextTab?.label,
+          "pending:",
+          nextTab?.hasAttribute("pending")
+        );
+
+        forceLoadTab(nextTab);
       } catch (e) {
         console.error("[Zen Preload Next Tab] Error:", e);
       }
     }, 150);
   }
 
-  // Trigger when switching tabs
   gBrowser.tabContainer.addEventListener("TabSelect", preloadNextTab);
-  // Trigger right after closing a tab so the newly focused tab preloads the one below it
   gBrowser.tabContainer.addEventListener("TabClose", preloadNextTab);
 
-  // Run once on startup for the initially active tab
   if (document.readyState === "complete") {
     preloadNextTab();
   } else {
